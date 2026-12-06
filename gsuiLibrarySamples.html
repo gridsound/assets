@@ -40,46 +40,65 @@ function sortArray( arr ) {
 	const collator = new Intl.Collator( undefined, { numeric: true } );
 	const cmp = ( a, b ) => Math.sign( collator.compare( a, b ) );
 
-	arr.sort( ( a, b ) => cmp( a[ 0 ], b[ 0 ] ) );
+	arr.sort( ( a, b ) => cmp( a.name, b.name ) );
 	return arr;
 }
 
 document.ondragover = GSUnoopFalse;
 document.ondrop = e => {
 	let saveFiles;
+	let saveHashs;
+	let saveArrBufs;
 
 	e.preventDefault();
 	e.stopPropagation();
 	output.$text( "" );
 	GSUgetFilesDataTransfert( e.dataTransfer.items )
-		.then( files => Promise.all( ( saveFiles = files ).map( gswaContext.$decodeAudioData ) ) )
+		.then( files => Promise.all( ( saveFiles = files ).map( f => f.arrayBuffer() ) ) )
+		.then( arrBufs => Promise.all( ( saveArrBufs = arrBufs ).map( GSUhashBuffer ) ) )
+		.then( hashs => {
+			saveHashs = hashs;
+			return Promise.all( saveArrBufs.map( gswaContext.$decodeAudioData ) );
+		} )
 		.then( audBufs => {
-			const arr = sortArray( audBufs.map( ( audBuf, i ) => [
-				saveFiles[ i ].name.replaceAll( /(^a_|\.wav$)/ug, "" ),
-				audBuf.duration,
-				...gsuiWaveform.$getPathChans( audBuf, 40, 10 ),
-			] ) );
-			let nameSave;
-			const arr2 = GSUreduce( arr, ( arr, smp ) => {
-				const name = smp[ 0 ].split( "-" )[ 0 ];
+			const arr = sortArray( audBufs.map( ( audBuf, i ) => {
+				const paths = gsuiWaveform.$getPathChans( audBuf, 40, 10 );
 
-				if ( name !== nameSave ) {
-					arr.push( nameSave = name );
+				return {
+					name: saveFiles[ i ].name.replaceAll( /(^a_|\.wav$)/ug, "" ),
+					hash: saveHashs[ i ],
+					duration: audBuf.duration,
+					chan0: paths[ 0 ],
+					chan1: paths[ 1 ],
+				};
+			} ) );
+			let lastGrp;
+			let lastGrpName;
+			const grps = GSUreduce( arr, ( grps, smp ) => {
+				const grpName = smp.name.split( "-" )[ 0 ];
+
+				if ( grpName !== lastGrpName ) {
+					grps.push( lastGrp = {
+						name: lastGrpName = grpName,
+						samples: [],
+					} );
 				}
-				arr.push( smp );
-				return arr;
+				lastGrp.samples.push( smp );
+				return grps;
 			}, [] );
 
-			lg( arr2 );
 			output.$text( [
 				`"use strict";`,
 				``,
 				`/* eslint-disable */`,
 				`const gsuiLibrarySamples = [`,
-					...arr2.map( smp => GSUisStr( smp )
-						? `\t"${ smp }",`
-						: `\t["${ smp[ 0 ] }",${ fdur( smp[ 1 ] ) },"${ smp[ 2 ] }","${ smp[ 3 ] }"],`
-					),
+					...GSUreduce( grps, ( arr, grp ) => {
+						arr.push( `\t"${ grp.name }",` );
+						GSUforEach( grp.samples, smp => {
+							arr.push( `\t["${ smp.name }","${ smp.hash }",${ fdur( smp.duration ) },"${ smp.chan0 }","${ smp.chan1 }"],` );
+						} );
+						return arr;
+					}, [] ),
 				`];`,
 				`/* eslint-enable */`,
 				``,
