@@ -30,7 +30,7 @@ const execCmd = c => {
 	} ) );
 };
 const execTerser = ( src, dest = "" ) => {
-	return execCmd( `terser ${ src }${ dest || ` -o ${ dest }` } --config-file assets/terser.config.json` );
+	return execCmd( `terser ${ src }${ dest && ` -o ${ dest }` } --config-file assets/terser.config.json` );
 };
 const execLightningCSS = path => {
 	return execCmd( `lightningcss ${ path } --minify --nesting` );
