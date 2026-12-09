@@ -57,6 +57,18 @@ document.ondrop = e => {
 		.then( files => Promise.all( ( saveFiles = files ).map( f => f.arrayBuffer() ) ) )
 		.then( arrBufs => Promise.all( ( saveArrBufs = arrBufs ).map( GSUhashBuffer ) ) )
 		.then( hashs => {
+			const uni = [ ...new Set( hashs ) ];
+
+			if ( uni.length !== hashs.length ) {
+				let diff;
+
+				GSUforEach( uni, ( h, i ) => {
+					if ( !diff && h !== hashs[ i ] ) {
+						diff = hashs[ i ];
+					}
+				} )
+				throw `duplicate:${ diff }`;
+			}
 			saveHashs = hashs;
 			return Promise.all( saveArrBufs.map( gswaContext.$decodeAudioData ) );
 		} )
